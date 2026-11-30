@@ -9,6 +9,7 @@ import { OperationsPage } from "./pages/OperationsPage";
 import { ISOEvidence } from "./pages/ContinuityDetails";
 import { SectionGuide } from "./experience/SectionGuide";
 import { MotionNav, MotionToggle } from "./experience/MotionEffects";
+import { AssistantWidget } from "./components/AssistantWidget";
 
 const groups: { name: string; items: [key: string, label: string, icon: UzHiIconName][] }[] = [
   {
@@ -613,6 +614,7 @@ export function App() {
             />
           )}
         </main>
+        <AssistantWidget currentPage={page} onNavigate={navigate} />
         <footer className="app-footer">
           <span>Uzluksiz Himoya</span>
           <span>Tayyorlikdan tiklanishgacha</span>
