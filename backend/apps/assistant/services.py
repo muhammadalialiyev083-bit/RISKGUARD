@@ -1,0 +1,145 @@
+"""Safe, low-token assistance routes for UzHi."""
+from __future__ import annotations
+
+import os
+import re
+from collections import Counter
+
+import requests
+from django.core.cache import cache
+from django.utils import timezone
+
+from apps.bia.models import BIAAssessment
+from apps.plans.models import ContinuityPlan, Strategy
+from apps.processes.models import BusinessProcess
+from apps.risks.models import Risk
+from apps.operations.models import Incident
+
+MAX_MESSAGE_LENGTH = 1200
+MAX_REQUESTS_PER_MINUTE = 12
+MAX_REQUESTS_PER_DAY = 80
+
+NAVIGATION = {
+    "dashboard": {"label": "Boshqaruv paneli", "href": "/dashboard", "keywords": ("dashboard", "boshqaruv", "panel")},
+    "bia": {"label": "Biznes ta’siri (BIA)", "href": "/bia", "keywords": ("bia", "mtpd", "rto", "rpo", "ta'sir", "ta’sir")},
+    "risks": {"label": "Risklar reestri", "href": "/risks", "keywords": ("risk", "tahdid", "zaiflik", "nazorat")},
+    "strategies": {"label": "Tiklash strategiyalari", "href": "/strategies", "keywords": ("strategiya", "tiklash", "recovery")},
+    "plans": {"label": "BCP / DRP rejalari", "href": "/plans", "keywords": ("bcp", "drp", "reja", "plan")},
+    "simulation": {"label": "Ssenariy sinovlari", "href": "/simulation", "keywords": ("simulyats", "ssenariy", "mashq")},
+    "incidents": {"label": "Hodisalar markazi", "href": "/incidents", "keywords": ("hodisa", "incident", "uzilish")},
+}
+
+
+def _normalized(value: str) -> str:
+    return re.sub(r"\\s+", " ", value.lower()).strip()
+
+
+def _counter_key(request, period: str) -> str:
+    user_id = getattr(request.user, "pk", "anonymous")
+    org_id = getattr(request.user, "organization_id", "none")
+    return f"uzhi-assistant:{period}:{org_id}:{user_id}"
+
+
+def enforce_limits(request) -> str | None:
+    minute_key = _counter_key(request, timezone.localtime().strftime("%Y%m%d%H%M"))
+    minute_count = cache.get(minute_key, 0)
+    if minute_count >= MAX_REQUESTS_PER_MINUTE:
+        return "Bir daqiqadagi so‘rovlar soni oshdi. Birozdan keyin qayta urinib ko‘ring."
+    cache.set(minute_key, minute_count + 1, timeout=90)
+    day_key = _counter_key(request, timezone.localdate().isoformat())
+    day_count = cache.get(day_key, 0)
+    if day_count >= MAX_REQUESTS_PER_DAY:
+        return "Bugungi Assistant limiti tugadi. FAQ va navigatsiyadan foydalanishingiz mumkin."
+    cache.set(day_key, day_count + 1, timeout=24 * 60 * 60)
+    return None
+
+
+def navigation_answer(message: str) -> dict | None:
+    text = _normalized(message)
+    for item in NAVIGATION.values():
+        if any(word in text for word in item["keywords"]):
+            return {
+                "answer": f"{item['label']} bo‘limini oching. Bu yerda kerakli yozuvlar va amallar ko‘rsatiladi.",
+                "source_links": [{"label": item["label"], "href": item["href"]}],
+                "suggested_actions": [{"label": item["label"] + "ni ochish", "href": item["href"]}],
+                "route": "navigation",
+            }
+    return None
+
+
+def faq_answer(message: str) -> dict | None:
+    text = _normalized(message)
+    faq = [
+        (("rto",), "RTO — xizmat yoki jarayonni qayta tiklash uchun belgilangan maksimal maqsad vaqt. UzHi BIA baholashida RTO MTPD dan katta bo‘la olmaydi.", "/bia"),
+        (("rpo",), "RPO — yo‘qotilishi mumkin bo‘lgan ma’lumotning maksimal davri. Zaxiralash oralig‘i RPO dan katta bo‘lsa, UzHi RPO tafovutini ko‘rsatadi.", "/bia"),
+        (("mtpd",), "MTPD — jarayon to‘xtashi mumkin bo‘lgan eng yuqori vaqt. RTO shu chegaradan oshmasligi kerak.", "/bia"),
+        (("risk ball", "risk score", "risk hisob"), "UzHi risk ballini ehtimollik × ta’sir formulasi bilan hisoblaydi. Har ikkisi 1 dan 5 gacha, natija 1 dan 25 gacha bo‘ladi.", "/risks"),
+        (("bcp", "drp"), "BCP/DRP rejalari uzilish paytida xizmatni davom ettirish va tiklash qadamlari, mas’ullar hamda tekshiruv mezonlarini saqlaydi.", "/plans"),
+    ]
+    for keywords, answer, href in faq:
+        if any(keyword in text for keyword in keywords):
+            return {"answer": answer, "source_links": [{"label": "Tegishli bo‘lim", "href": href}], "suggested_actions": [{"label": "Bo‘limni ochish", "href": href}], "route": "faq"}
+    return None
+
+
+def tenant_summary(user, message: str) -> dict | None:
+    if not user.organization_id:
+        return None
+    text = _normalized(message)
+    org = user.organization
+    if "risk" in text:
+        risks = Risk.objects.filter(organization=org, is_deleted=False)
+        high = sum(1 for risk in risks if risk.risk_score >= org.risk_medium_threshold + 1)
+        return {"answer": f"Sizning tashkilotingizda {risks.count()} ta risk qaydi bor, shundan {high} tasi yuqori darajada.", "source_links": [{"label": "Risklar reestri", "href": "/risks"}], "suggested_actions": [{"label": "Risklarni ko‘rish", "href": "/risks"}], "route": "tenant_summary"}
+    if "jarayon" in text or "process" in text:
+        processes = BusinessProcess.objects.filter(organization=org, is_deleted=False)
+        critical = processes.filter(criticality="CRITICAL").count()
+        return {"answer": f"Sizning tashkilotingizda {processes.count()} ta jarayon bor, shundan {critical} tasi kritik deb belgilangan.", "source_links": [{"label": "Jarayonlar", "href": "/processes"}], "suggested_actions": [{"label": "Jarayonlarni ko‘rish", "href": "/processes"}], "route": "tenant_summary"}
+    if "reja" in text or "plan" in text or "bcp" in text or "drp" in text:
+        plans = ContinuityPlan.objects.filter(organization=org, is_deleted=False)
+        published = plans.filter(status="PUBLISHED").count()
+        return {"answer": f"Sizning tashkilotingizda {plans.count()} ta BCP/DRP reja bor, shundan {published} tasi e’lon qilingan.", "source_links": [{"label": "BCP / DRP rejalari", "href": "/plans"}], "suggested_actions": [{"label": "Rejalarni ko‘rish", "href": "/plans"}], "route": "tenant_summary"}
+    return None
+
+
+def model_answer(message: str, page: str) -> dict | None:
+    key = os.environ.get("OPENAI_API_KEY", "")
+    if not key:
+        return None
+    model = os.environ.get("UZHI_ASSISTANT_MODEL", "gpt-6-luna")
+    instructions = ("Siz UzHi yordamchisisiz. Faqat UzHi biznes uzluksizligi funksiyalari haqida qisqa, "
+                    "aniq javob bering. Fakt bo‘lmasa ayting. Hech qachon amallarni tasdiqlamang, "
+                    "SQL yoki maxfiy ma’lumot so‘ramang. Javob tili foydalanuvchi tiliga mos bo‘lsin.")
+    payload = {"model": model, "instructions": instructions, "input": f"Sahifa: {page or 'noma’lum'}\\nSavol: {message}", "max_output_tokens": 250}
+    try:
+        response = requests.post("https://api.openai.com/v1/responses", headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"}, json=payload, timeout=15)
+        response.raise_for_status()
+        data = response.json()
+        answer = data.get("output_text", "").strip()
+        if not answer:
+            return None
+        return {"answer": answer, "source_links": [], "suggested_actions": [], "route": "model"}
+    except requests.RequestException:
+        return None
+
+
+def respond(request, message: str, current_page: str = "") -> dict:
+    message = (message or "").strip()
+    if not message:
+        return {"answer": "Savolingizni yozing.", "source_links": [], "suggested_actions": [], "route": "validation"}
+    if len(message) > MAX_MESSAGE_LENGTH:
+        return {"answer": f"Savol {MAX_MESSAGE_LENGTH} belgidan oshmasligi kerak.", "source_links": [], "suggested_actions": [], "route": "validation"}
+    limit_error = enforce_limits(request)
+    if limit_error:
+        return {"answer": limit_error, "source_links": [], "suggested_actions": [], "route": "limit"}
+    for resolver in (navigation_answer, faq_answer):
+        result = resolver(message)
+        if result:
+            return result
+    result = tenant_summary(request.user, message)
+    if result:
+        return result
+    result = model_answer(message, current_page)
+    if result:
+        return result
+    return {"answer": "Bu savol uchun ishonchli tayyor javob topilmadi. BIA, risklar, rejalashtirish yoki kerakli bo‘lim nomi haqida aniqroq yozing.", "source_links": [], "suggested_actions": [{"label": "Boshqaruv paneli", "href": "/dashboard"}], "route": "fallback"}
