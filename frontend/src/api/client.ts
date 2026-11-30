@@ -253,6 +253,11 @@ export const api = {
     return result;
   },
   getMe: () => request<User>("/auth/me"),
+  assistantMessage: (message: string, current_page = "") =>
+    request<{ answer: string; source_links: { label: string; href: string }[]; suggested_actions: { label: string; href: string }[]; route: string }>("/assistant/message", {
+      method: "POST",
+      body: JSON.stringify({ message, current_page }),
+    }),
 
   // Dashboard
   getDashboard: () =>
