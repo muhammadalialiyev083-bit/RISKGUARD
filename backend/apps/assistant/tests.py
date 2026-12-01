@@ -5,6 +5,7 @@ from django.test import SimpleTestCase
 
 from apps.assistant.services import (
     MAX_MODEL_REQUESTS_PER_DAY,
+    MAX_MODEL_OUTPUT_TOKENS,
     _model_config,
     _response_text,
     faq_answer,
@@ -86,6 +87,7 @@ class AssistantModelTests(SimpleTestCase):
         self.assertEqual(call.args[0], "https://openrouter.ai/api/v1/chat/completions")
         self.assertEqual(call.kwargs["json"]["model"], "openrouter/free")
         self.assertEqual(call.kwargs["json"]["messages"][0]["role"], "system")
+        self.assertEqual(call.kwargs["json"]["max_tokens"], MAX_MODEL_OUTPUT_TOKENS)
         self.assertNotIn("test-openrouter-key", str(call.kwargs["json"]))
         self.assertEqual(call.kwargs["timeout"], 15)
 

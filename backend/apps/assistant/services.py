@@ -22,6 +22,7 @@ logger = logging.getLogger(__name__)
 MAX_MESSAGE_LENGTH = 1200
 MAX_REQUESTS_PER_MINUTE = 12
 MAX_MODEL_REQUESTS_PER_DAY = 50
+MAX_MODEL_OUTPUT_TOKENS = 400
 
 NAVIGATION = {
     "dashboard": {"label": "Boshqaruv paneli", "href": "/dashboard", "keywords": ("dashboard", "boshqaruv", "panel")},
@@ -171,7 +172,8 @@ def model_answer(message: str, page: str) -> dict | None:
         return None
     instructions = ("Siz UzHi yordamchisisiz. Faqat UzHi biznes uzluksizligi funksiyalari haqida qisqa, "
                     "aniq javob bering. Fakt bo‘lmasa ayting. Hech qachon amallarni tasdiqlamang, "
-                    "SQL yoki maxfiy ma’lumot so‘ramang. Javob tili foydalanuvchi tiliga mos bo‘lsin.")
+                    "SQL yoki maxfiy ma’lumot so‘ramang. Javob tili foydalanuvchi tiliga mos bo‘lsin. "
+                    "Javob 150 so‘zdan va uchta punktdan oshmasin; oxirgi gapni to‘liq tugating.")
     user_input = f"Sahifa: {page or 'noma’lum'}\\nSavol: {message}"
     if endpoint.endswith("/chat/completions"):
         payload = {
@@ -180,14 +182,14 @@ def model_answer(message: str, page: str) -> dict | None:
                 {"role": "system", "content": instructions},
                 {"role": "user", "content": user_input},
             ],
-            "max_tokens": 250,
+            "max_tokens": MAX_MODEL_OUTPUT_TOKENS,
         }
     else:
         payload = {
             "model": model,
             "instructions": instructions,
             "input": user_input,
-            "max_output_tokens": 250,
+            "max_output_tokens": MAX_MODEL_OUTPUT_TOKENS,
         }
     try:
         response = requests.post(
