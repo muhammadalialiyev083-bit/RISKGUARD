@@ -1,20 +1,24 @@
 # UzHi Assistant sozlamasi
 
-UzHi Assistant avval serverdagi FAQ va navigatsiya javoblarini ishlatadi. Ular OpenAI API chaqirmaydi. Tizimga kirgan foydalanuvchining qisqa tashkilot xulosalari ham faqat serverdagi tenant doirasidagi agregatlardan olinadi.
+UzHi Assistant avval serverdagi FAQ va navigatsiya javoblarini ishlatadi. Ular model API chaqirmaydi. Tizimga kirgan foydalanuvchining qisqa tashkilot xulosalari ham faqat serverdagi tenant doirasidagi agregatlardan olinadi.
 
 ## Render sozlamalari
 
 Quyidagi qiymatlarni Render environment variables orqali kiriting. Ularni Gitga yoki frontendga yozmang.
 
-- `OPENAI_API_KEY` — ixtiyoriy. Mavjud bo‘lsa, FAQga tushmagan qisqa savollar uchun server Responses APIga murojaat qiladi.
-- `UZHI_ASSISTANT_MODEL=gpt-6-luna` — ixtiyoriy model tanlovi.
+- `OPENROUTER_API_KEY` — tavsiya etilgan server-side kalit. Uni frontendga, Gitga yoki chatga yozmang.
+- `UZHI_ASSISTANT_MODEL=openrouter/free` — bepul modellar routeri. Pullik model nomiga almashtirmang.
+- `UZHI_PUBLIC_URL=https://uzhi-nine.vercel.app` — OpenRouter ilova identifikatori uchun public URL.
+
+`OPENROUTER_API_KEY` bo‘lmasa, mavjud `OPENAI_API_KEY` bilan OpenAI Responses API fallback sifatida ishlaydi. Bir vaqtning o‘zida ikkala kalit mavjud bo‘lsa OpenRouter tanlanadi.
 
 Kalit bo‘lmasa Assistant FAQ, navigatsiya va ruxsatli qisqa xulosalar bilan ishlaydi. Faqat erkin izoh so‘rovlari foydalanuvchiga aniqroq savol berishni so‘raydi.
 
 ## Cheklovlar
 
 - So‘rov 1200 belgidan oshmaydi.
-- Bir foydalanuvchi/tashkilot uchun daqiqasiga 12 va kuniga 80 ta so‘rov.
+- Bir foydalanuvchi/tashkilot uchun daqiqasiga 12 ta umumiy so‘rov.
+- Erkin model javoblari kuniga 50 ta; limitdan keyin FAQ, navigatsiya va tenant xulosalari ishlashda davom etadi.
 - Modelga SQL, erkin API vositasi yoki boshqa tenant ma’lumoti berilmaydi.
 - Assistant BIA tasdiqlash, plan publish, delete yoki audit yozuvini bajarmaydi.
 

@@ -1,6 +1,16 @@
+import os
+from unittest.mock import Mock, patch
+
 from django.test import SimpleTestCase
 
-from apps.assistant.services import faq_answer, navigation_answer
+from apps.assistant.services import (
+    MAX_MODEL_REQUESTS_PER_DAY,
+    _model_config,
+    _response_text,
+    faq_answer,
+    model_answer,
+    navigation_answer,
+)
 
 
 class AssistantRoutingTests(SimpleTestCase):
@@ -16,3 +26,71 @@ class AssistantRoutingTests(SimpleTestCase):
 
     def test_unmatched_faq_is_not_routed(self):
         self.assertIsNone(faq_answer("Tasodifiy savol"))
+
+    def test_free_model_daily_limit_matches_openrouter_allowance(self):
+        self.assertEqual(MAX_MODEL_REQUESTS_PER_DAY, 50)
+
+
+class AssistantModelTests(SimpleTestCase):
+    @patch.dict(
+        os.environ,
+        {
+            "OPENROUTER_API_KEY": "test-openrouter-key",
+            "UZHI_ASSISTANT_MODEL": "openrouter/free",
+        },
+        clear=True,
+    )
+    def test_openrouter_is_the_preferred_free_provider(self):
+        key, endpoint, model, headers = _model_config()
+        self.assertEqual(key, "test-openrouter-key")
+        self.assertEqual(endpoint, "https://openrouter.ai/api/v1/responses")
+        self.assertEqual(model, "openrouter/free")
+        self.assertEqual(headers["X-Title"], "UzHi Assistant")
+
+    def test_openresponses_text_is_extracted_from_output_items(self):
+        data = {
+            "output": [
+                {
+                    "type": "message",
+                    "content": [
+                        {"type": "output_text", "text": "Tiklash rejasini sinovdan o‘tkazing."}
+                    ],
+                }
+            ]
+        }
+        self.assertEqual(_response_text(data), "Tiklash rejasini sinovdan o‘tkazing.")
+
+    @patch.dict(
+        os.environ,
+        {
+            "OPENROUTER_API_KEY": "test-openrouter-key",
+            "UZHI_ASSISTANT_MODEL": "openrouter/free",
+        },
+        clear=True,
+    )
+    @patch("apps.assistant.services.requests.post")
+    def test_model_answer_calls_openrouter_without_exposing_the_key(self, post):
+        response = Mock()
+        response.json.return_value = {
+            "output": [
+                {
+                    "type": "message",
+                    "content": [{"type": "output_text", "text": "Qisqa javob"}],
+                }
+            ]
+        }
+        post.return_value = response
+
+        result = model_answer("Nima qilish kerak?", "dashboard")
+
+        self.assertEqual(result["route"], "model")
+        self.assertEqual(result["answer"], "Qisqa javob")
+        call = post.call_args
+        self.assertEqual(call.args[0], "https://openrouter.ai/api/v1/responses")
+        self.assertEqual(call.kwargs["json"]["model"], "openrouter/free")
+        self.assertNotIn("test-openrouter-key", str(call.kwargs["json"]))
+        self.assertEqual(call.kwargs["timeout"], 15)
+
+    @patch.dict(os.environ, {}, clear=True)
+    def test_model_is_disabled_without_a_server_side_key(self):
+        self.assertIsNone(_model_config())

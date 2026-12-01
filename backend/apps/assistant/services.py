@@ -17,7 +17,7 @@ from apps.operations.models import Incident
 
 MAX_MESSAGE_LENGTH = 1200
 MAX_REQUESTS_PER_MINUTE = 12
-MAX_REQUESTS_PER_DAY = 80
+MAX_MODEL_REQUESTS_PER_DAY = 50
 
 NAVIGATION = {
     "dashboard": {"label": "Boshqaruv paneli", "href": "/dashboard", "keywords": ("dashboard", "boshqaruv", "panel")},
@@ -40,15 +40,19 @@ def _counter_key(request, period: str) -> str:
     return f"uzhi-assistant:{period}:{org_id}:{user_id}"
 
 
-def enforce_limits(request) -> str | None:
+def enforce_minute_limit(request) -> str | None:
     minute_key = _counter_key(request, timezone.localtime().strftime("%Y%m%d%H%M"))
     minute_count = cache.get(minute_key, 0)
     if minute_count >= MAX_REQUESTS_PER_MINUTE:
         return "Bir daqiqadagi so‘rovlar soni oshdi. Birozdan keyin qayta urinib ko‘ring."
     cache.set(minute_key, minute_count + 1, timeout=90)
-    day_key = _counter_key(request, timezone.localdate().isoformat())
+    return None
+
+
+def enforce_model_daily_limit(request) -> str | None:
+    day_key = _counter_key(request, f"model:{timezone.localdate().isoformat()}")
     day_count = cache.get(day_key, 0)
-    if day_count >= MAX_REQUESTS_PER_DAY:
+    if day_count >= MAX_MODEL_REQUESTS_PER_DAY:
         return "Bugungi Assistant limiti tugadi. FAQ va navigatsiyadan foydalanishingiz mumkin."
     cache.set(day_key, day_count + 1, timeout=24 * 60 * 60)
     return None
@@ -102,24 +106,77 @@ def tenant_summary(user, message: str) -> dict | None:
     return None
 
 
+def _model_config() -> tuple[str, str, str, dict[str, str]] | None:
+    openrouter_key = os.environ.get("OPENROUTER_API_KEY", "").strip()
+    if openrouter_key:
+        return (
+            openrouter_key,
+            "https://openrouter.ai/api/v1/responses",
+            os.environ.get("UZHI_ASSISTANT_MODEL", "openrouter/free").strip() or "openrouter/free",
+            {
+                "HTTP-Referer": os.environ.get("UZHI_PUBLIC_URL", "https://uzhi-nine.vercel.app"),
+                "X-Title": "UzHi Assistant",
+            },
+        )
+
+    openai_key = os.environ.get("OPENAI_API_KEY", "").strip()
+    if openai_key:
+        return (
+            openai_key,
+            "https://api.openai.com/v1/responses",
+            os.environ.get("UZHI_ASSISTANT_MODEL", "gpt-4.1-mini").strip() or "gpt-4.1-mini",
+            {},
+        )
+    return None
+
+
+def _response_text(data: object) -> str:
+    if not isinstance(data, dict) or data.get("error"):
+        return ""
+    direct = data.get("output_text")
+    if isinstance(direct, str) and direct.strip():
+        return direct.strip()
+    parts: list[str] = []
+    for item in data.get("output", []):
+        if not isinstance(item, dict) or item.get("type") != "message":
+            continue
+        for content in item.get("content", []):
+            if not isinstance(content, dict) or content.get("type") != "output_text":
+                continue
+            text = content.get("text")
+            if isinstance(text, str) and text.strip():
+                parts.append(text.strip())
+    return "\n".join(parts)
+
+
 def model_answer(message: str, page: str) -> dict | None:
-    key = os.environ.get("OPENAI_API_KEY", "")
+    config = _model_config()
+    if not config:
+        return None
+    key, endpoint, model, provider_headers = config
     if not key:
         return None
-    model = os.environ.get("UZHI_ASSISTANT_MODEL", "gpt-6-luna")
     instructions = ("Siz UzHi yordamchisisiz. Faqat UzHi biznes uzluksizligi funksiyalari haqida qisqa, "
                     "aniq javob bering. Fakt bo‘lmasa ayting. Hech qachon amallarni tasdiqlamang, "
                     "SQL yoki maxfiy ma’lumot so‘ramang. Javob tili foydalanuvchi tiliga mos bo‘lsin.")
     payload = {"model": model, "instructions": instructions, "input": f"Sahifa: {page or 'noma’lum'}\\nSavol: {message}", "max_output_tokens": 250}
     try:
-        response = requests.post("https://api.openai.com/v1/responses", headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"}, json=payload, timeout=15)
+        response = requests.post(
+            endpoint,
+            headers={
+                "Authorization": f"Bearer {key}",
+                "Content-Type": "application/json",
+                **provider_headers,
+            },
+            json=payload,
+            timeout=15,
+        )
         response.raise_for_status()
-        data = response.json()
-        answer = data.get("output_text", "").strip()
+        answer = _response_text(response.json())
         if not answer:
             return None
         return {"answer": answer, "source_links": [], "suggested_actions": [], "route": "model"}
-    except requests.RequestException:
+    except (requests.RequestException, ValueError):
         return None
 
 
@@ -129,7 +186,7 @@ def respond(request, message: str, current_page: str = "") -> dict:
         return {"answer": "Savolingizni yozing.", "source_links": [], "suggested_actions": [], "route": "validation"}
     if len(message) > MAX_MESSAGE_LENGTH:
         return {"answer": f"Savol {MAX_MESSAGE_LENGTH} belgidan oshmasligi kerak.", "source_links": [], "suggested_actions": [], "route": "validation"}
-    limit_error = enforce_limits(request)
+    limit_error = enforce_minute_limit(request)
     if limit_error:
         return {"answer": limit_error, "source_links": [], "suggested_actions": [], "route": "limit"}
     for resolver in (navigation_answer, faq_answer):
@@ -139,6 +196,9 @@ def respond(request, message: str, current_page: str = "") -> dict:
     result = tenant_summary(request.user, message)
     if result:
         return result
+    limit_error = enforce_model_daily_limit(request)
+    if limit_error:
+        return {"answer": limit_error, "source_links": [], "suggested_actions": [], "route": "limit"}
     result = model_answer(message, current_page)
     if result:
         return result

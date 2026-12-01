@@ -151,5 +151,5 @@ EMAIL_USE_SSL = os.environ.get('EMAIL_USE_SSL', 'false').lower() == 'true'
 DEFAULT_FROM_EMAIL = os.environ.get('DEFAULT_FROM_EMAIL', '')
 EMAIL_TIMEOUT = 15
 
-# UzHi Assistant. Keep OPENAI_API_KEY only in the deployment secret store.
-UZHI_ASSISTANT_MODEL = os.environ.get('UZHI_ASSISTANT_MODEL', 'gpt-6-luna')
+# UzHi Assistant. Provider API keys belong only in the deployment secret store.
+UZHI_ASSISTANT_MODEL = os.environ.get('UZHI_ASSISTANT_MODEL', 'openrouter/free')
