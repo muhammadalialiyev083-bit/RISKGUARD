@@ -65,6 +65,14 @@ class AssistantModelTests(SimpleTestCase):
         data = {"choices": [{"message": {"content": "Mashq natijasini qayd eting."}}]}
         self.assertEqual(_response_text(data), "Mashq natijasini qayd eting.")
 
+    def test_chat_completion_content_parts_are_combined(self):
+        data = {
+            "choices": [
+                {"message": {"content": [{"type": "text", "text": "Birinchi qadam."}, {"type": "text", "text": "Ikkinchi qadam."}]}}
+            ]
+        }
+        self.assertEqual(_response_text(data), "Birinchi qadam.\nIkkinchi qadam.")
+
     @patch.dict(
         os.environ,
         {

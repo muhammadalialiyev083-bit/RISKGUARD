@@ -150,6 +150,15 @@ def _response_text(data: object) -> str:
                 content = message.get("content")
                 if isinstance(content, str) and content.strip():
                     return content.strip()
+                if isinstance(content, list):
+                    chat_parts = []
+                    for part in content:
+                        if isinstance(part, str) and part.strip():
+                            chat_parts.append(part.strip())
+                        elif isinstance(part, dict) and isinstance(part.get("text"), str) and part["text"].strip():
+                            chat_parts.append(part["text"].strip())
+                    if chat_parts:
+                        return "\n".join(chat_parts)
     parts: list[str] = []
     for item in data.get("output", []):
         if not isinstance(item, dict) or item.get("type") != "message":
@@ -203,8 +212,20 @@ def model_answer(message: str, page: str) -> dict | None:
             timeout=15,
         )
         response.raise_for_status()
-        answer = _response_text(response.json())
+        data = response.json()
+        answer = _response_text(data)
         if not answer:
+            error = data.get("error") if isinstance(data, dict) else None
+            error_code = error.get("code") if isinstance(error, dict) else None
+            choices = data.get("choices") if isinstance(data, dict) else None
+            finish_reason = choices[0].get("finish_reason") if isinstance(choices, list) and choices and isinstance(choices[0], dict) else None
+            logger.warning(
+                "UzHi Assistant provider returned no text (status=%s, error_code=%s, finish_reason=%s, model=%s).",
+                response.status_code,
+                error_code,
+                finish_reason,
+                model,
+            )
             return None
         return {"answer": answer, "source_links": [], "suggested_actions": [], "route": "model"}
     except requests.RequestException as exc:
