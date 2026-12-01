@@ -1,6 +1,7 @@
 """Safe, low-token assistance routes for UzHi."""
 from __future__ import annotations
 
+import logging
 import os
 import re
 from collections import Counter
@@ -14,6 +15,9 @@ from apps.plans.models import ContinuityPlan, Strategy
 from apps.processes.models import BusinessProcess
 from apps.risks.models import Risk
 from apps.operations.models import Incident
+
+
+logger = logging.getLogger(__name__)
 
 MAX_MESSAGE_LENGTH = 1200
 MAX_REQUESTS_PER_MINUTE = 12
@@ -111,7 +115,7 @@ def _model_config() -> tuple[str, str, str, dict[str, str]] | None:
     if openrouter_key:
         return (
             openrouter_key,
-            "https://openrouter.ai/api/v1/responses",
+            "https://openrouter.ai/api/v1/chat/completions",
             os.environ.get("UZHI_ASSISTANT_MODEL", "openrouter/free").strip() or "openrouter/free",
             {
                 "HTTP-Referer": os.environ.get("UZHI_PUBLIC_URL", "https://uzhi-nine.vercel.app"),
@@ -136,6 +140,15 @@ def _response_text(data: object) -> str:
     direct = data.get("output_text")
     if isinstance(direct, str) and direct.strip():
         return direct.strip()
+    choices = data.get("choices")
+    if isinstance(choices, list) and choices:
+        choice = choices[0]
+        if isinstance(choice, dict):
+            message = choice.get("message")
+            if isinstance(message, dict):
+                content = message.get("content")
+                if isinstance(content, str) and content.strip():
+                    return content.strip()
     parts: list[str] = []
     for item in data.get("output", []):
         if not isinstance(item, dict) or item.get("type") != "message":
@@ -159,7 +172,23 @@ def model_answer(message: str, page: str) -> dict | None:
     instructions = ("Siz UzHi yordamchisisiz. Faqat UzHi biznes uzluksizligi funksiyalari haqida qisqa, "
                     "aniq javob bering. Fakt bo‘lmasa ayting. Hech qachon amallarni tasdiqlamang, "
                     "SQL yoki maxfiy ma’lumot so‘ramang. Javob tili foydalanuvchi tiliga mos bo‘lsin.")
-    payload = {"model": model, "instructions": instructions, "input": f"Sahifa: {page or 'noma’lum'}\\nSavol: {message}", "max_output_tokens": 250}
+    user_input = f"Sahifa: {page or 'noma’lum'}\\nSavol: {message}"
+    if endpoint.endswith("/chat/completions"):
+        payload = {
+            "model": model,
+            "messages": [
+                {"role": "system", "content": instructions},
+                {"role": "user", "content": user_input},
+            ],
+            "max_tokens": 250,
+        }
+    else:
+        payload = {
+            "model": model,
+            "instructions": instructions,
+            "input": user_input,
+            "max_output_tokens": 250,
+        }
     try:
         response = requests.post(
             endpoint,
@@ -176,7 +205,12 @@ def model_answer(message: str, page: str) -> dict | None:
         if not answer:
             return None
         return {"answer": answer, "source_links": [], "suggested_actions": [], "route": "model"}
-    except (requests.RequestException, ValueError):
+    except requests.RequestException as exc:
+        status_code = getattr(getattr(exc, "response", None), "status_code", None)
+        logger.warning("UzHi Assistant provider request failed (status=%s, model=%s).", status_code, model)
+        return None
+    except ValueError:
+        logger.warning("UzHi Assistant provider returned invalid JSON (model=%s).", model)
         return None
 
 

@@ -11,6 +11,7 @@ Quyidagi qiymatlarni Render environment variables orqali kiriting. Ularni Gitga 
 - `UZHI_PUBLIC_URL=https://uzhi-nine.vercel.app` — OpenRouter ilova identifikatori uchun public URL.
 
 `OPENROUTER_API_KEY` bo‘lmasa, mavjud `OPENAI_API_KEY` bilan OpenAI Responses API fallback sifatida ishlaydi. Bir vaqtning o‘zida ikkala kalit mavjud bo‘lsa OpenRouter tanlanadi.
+OpenRouter ulanishi uning OpenAI-compatible Chat Completions endpointi orqali bajariladi.
 
 Kalit bo‘lmasa Assistant FAQ, navigatsiya va ruxsatli qisqa xulosalar bilan ishlaydi. Faqat erkin izoh so‘rovlari foydalanuvchiga aniqroq savol berishni so‘raydi.
 

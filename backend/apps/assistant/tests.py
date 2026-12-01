@@ -43,7 +43,7 @@ class AssistantModelTests(SimpleTestCase):
     def test_openrouter_is_the_preferred_free_provider(self):
         key, endpoint, model, headers = _model_config()
         self.assertEqual(key, "test-openrouter-key")
-        self.assertEqual(endpoint, "https://openrouter.ai/api/v1/responses")
+        self.assertEqual(endpoint, "https://openrouter.ai/api/v1/chat/completions")
         self.assertEqual(model, "openrouter/free")
         self.assertEqual(headers["X-Title"], "UzHi Assistant")
 
@@ -60,6 +60,10 @@ class AssistantModelTests(SimpleTestCase):
         }
         self.assertEqual(_response_text(data), "Tiklash rejasini sinovdan o‘tkazing.")
 
+    def test_chat_completion_text_is_extracted_from_choices(self):
+        data = {"choices": [{"message": {"content": "Mashq natijasini qayd eting."}}]}
+        self.assertEqual(_response_text(data), "Mashq natijasini qayd eting.")
+
     @patch.dict(
         os.environ,
         {
@@ -71,14 +75,7 @@ class AssistantModelTests(SimpleTestCase):
     @patch("apps.assistant.services.requests.post")
     def test_model_answer_calls_openrouter_without_exposing_the_key(self, post):
         response = Mock()
-        response.json.return_value = {
-            "output": [
-                {
-                    "type": "message",
-                    "content": [{"type": "output_text", "text": "Qisqa javob"}],
-                }
-            ]
-        }
+        response.json.return_value = {"choices": [{"message": {"content": "Qisqa javob"}}]}
         post.return_value = response
 
         result = model_answer("Nima qilish kerak?", "dashboard")
@@ -86,8 +83,9 @@ class AssistantModelTests(SimpleTestCase):
         self.assertEqual(result["route"], "model")
         self.assertEqual(result["answer"], "Qisqa javob")
         call = post.call_args
-        self.assertEqual(call.args[0], "https://openrouter.ai/api/v1/responses")
+        self.assertEqual(call.args[0], "https://openrouter.ai/api/v1/chat/completions")
         self.assertEqual(call.kwargs["json"]["model"], "openrouter/free")
+        self.assertEqual(call.kwargs["json"]["messages"][0]["role"], "system")
         self.assertNotIn("test-openrouter-key", str(call.kwargs["json"]))
         self.assertEqual(call.kwargs["timeout"], 15)
 
