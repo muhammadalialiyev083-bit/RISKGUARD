@@ -24,3 +24,28 @@ test("Vercel SPA fallback cannot turn API failures into HTML successes", () => {
   assert.equal(fallback.source, "/((?!api/.*).*)");
   assert.equal(fallback.destination, "/index.html");
 });
+
+test("walkthrough animation may be embedded only by the same Vercel origin", () => {
+  const globalHeaders = config.headers.find((rule) => rule.source === "/(.*)");
+  const frameDenyHeaders = config.headers.find(
+    (rule) => rule.source === "/((?!effect[.]html$).*)",
+  );
+  const effectHeaders = config.headers.find((rule) => rule.source === "/effect.html");
+  assert.equal(
+    globalHeaders.headers.find((header) => header.key === "X-Content-Type-Options").value,
+    "nosniff",
+  );
+  assert.equal(
+    globalHeaders.headers.some((header) => header.key === "Content-Security-Policy"),
+    false,
+  );
+  assert.equal(
+    frameDenyHeaders.headers.find((header) => header.key === "Content-Security-Policy").value,
+    "frame-ancestors 'none'",
+  );
+  assert.equal(
+    effectHeaders.headers.find((header) => header.key === "Content-Security-Policy").value,
+    "frame-ancestors 'self'",
+  );
+  assert.notEqual(frameDenyHeaders.source, effectHeaders.source);
+});
