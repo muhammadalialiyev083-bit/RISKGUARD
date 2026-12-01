@@ -192,6 +192,7 @@ def model_answer(message: str, page: str) -> dict | None:
                 {"role": "user", "content": user_input},
             ],
             "max_tokens": MAX_MODEL_OUTPUT_TOKENS,
+            "reasoning_effort": "none",
         }
     else:
         payload = {

@@ -96,6 +96,7 @@ class AssistantModelTests(SimpleTestCase):
         self.assertEqual(call.kwargs["json"]["model"], "openrouter/free")
         self.assertEqual(call.kwargs["json"]["messages"][0]["role"], "system")
         self.assertEqual(call.kwargs["json"]["max_tokens"], MAX_MODEL_OUTPUT_TOKENS)
+        self.assertEqual(call.kwargs["json"]["reasoning_effort"], "none")
         self.assertNotIn("test-openrouter-key", str(call.kwargs["json"]))
         self.assertEqual(call.kwargs["timeout"], 15)
 
