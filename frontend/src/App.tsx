@@ -614,7 +614,11 @@ export function App() {
             />
           )}
         </main>
-        <AssistantWidget currentPage={page} onNavigate={navigate} />
+        <AssistantWidget
+          currentPage={page}
+          historyScope={`${user.organization}:${user.id}`}
+          onNavigate={navigate}
+        />
         <footer className="app-footer">
           <span>Uzluksiz Himoya</span>
           <span>Tayyorlikdan tiklanishgacha</span>

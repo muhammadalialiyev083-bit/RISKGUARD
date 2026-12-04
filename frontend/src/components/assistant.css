@@ -37,6 +37,10 @@
   box-shadow: 0 24px 60px rgba(20, 23, 55, .28);
 }
 
+.assistant-panel.history-visible {
+  width: min(39rem, calc(100vw - 2rem));
+}
+
 .assistant-panel header {
   display: flex;
   justify-content: space-between;
@@ -67,6 +71,102 @@
   cursor: pointer;
 }
 
+.assistant-header-actions {
+  display: flex;
+  align-items: center;
+  gap: .35rem;
+}
+
+.assistant-history-toggle {
+  appearance: none;
+  border: 1px solid rgba(255, 255, 255, .45);
+  border-radius: .45rem;
+  background: rgba(255, 255, 255, .12);
+  color: inherit;
+  width: 2rem;
+  height: 2rem;
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+.assistant-body {
+  position: relative;
+  display: flex;
+  min-height: 0;
+  flex: 1;
+}
+
+.assistant-history {
+  display: flex;
+  flex: 0 0 13rem;
+  min-width: 0;
+  flex-direction: column;
+  padding: .75rem;
+  border-right: 1px solid var(--border, #dde0ed);
+  background: #eef0f8;
+}
+
+.assistant-new-chat {
+  border: 1px solid #5b5ce2;
+  border-radius: .55rem;
+  background: #fff;
+  color: #292a83;
+  padding: .65rem;
+  font: 700 .82rem inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.assistant-history-list {
+  display: grid;
+  min-height: 0;
+  gap: .35rem;
+  margin-top: .7rem;
+  overflow-y: auto;
+}
+
+.assistant-history-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: .4rem;
+  align-items: center;
+  border: 0;
+  border-radius: .5rem;
+  background: transparent;
+  color: #20243b;
+  padding: .55rem;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.assistant-history-item:hover,
+.assistant-history-item.active {
+  background: #dfe1f5;
+}
+
+.assistant-history-item span {
+  overflow: hidden;
+  font-size: .78rem;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.assistant-history-item small {
+  color: #626980;
+  font-size: .65rem;
+}
+
+.assistant-chat {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+}
+
 .assistant-messages {
   flex: 1;
   overflow: auto;
@@ -91,7 +191,7 @@
 .assistant-message.user {
   margin-left: auto;
   background: #5b5ce2;
-  color: #0b0e1e;
+  color: #fff;
 }
 
 .assistant-message p {
@@ -112,7 +212,7 @@
   cursor: pointer;
 }
 
-.assistant-panel form {
+.assistant-chat form {
   display: flex;
   gap: .5rem;
   padding: .75rem;
@@ -120,7 +220,7 @@
   background: var(--surface, #fff);
 }
 
-.assistant-panel input {
+.assistant-chat input {
   min-width: 0;
   flex: 1;
   border: 1px solid var(--border, #c9cee6);
@@ -132,12 +232,12 @@
   font: inherit;
 }
 
-.assistant-panel input::placeholder {
+.assistant-chat input::placeholder {
   color: #556079;
   opacity: 1;
 }
 
-.assistant-panel form button {
+.assistant-chat form button {
   border: 0;
   border-radius: .55rem;
   background: #5b5ce2;
@@ -147,9 +247,27 @@
   cursor: pointer;
 }
 
-.assistant-panel form button:disabled {
+.assistant-chat form button:disabled {
   opacity: .55;
   cursor: not-allowed;
+}
+
+.assistant-scroll-bottom {
+  position: absolute;
+  right: 1rem;
+  bottom: 4.6rem;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border: 1px solid #c9cee6;
+  border-radius: 999px;
+  background: #fff;
+  color: #292a83;
+  box-shadow: 0 6px 18px rgba(20, 23, 55, .22);
+  font: 700 1.2rem/1 inherit;
+  cursor: pointer;
 }
 
 .sr-only {
@@ -173,5 +291,17 @@
   .assistant-panel {
     right: -.15rem;
     height: min(34rem, calc(100dvh - 10rem));
+  }
+
+  .assistant-panel.history-visible {
+    width: min(23rem, calc(100vw - 1.3rem));
+  }
+
+  .assistant-history {
+    position: absolute;
+    inset: 0;
+    z-index: 4;
+    width: auto;
+    border-right: 0;
   }
 }
