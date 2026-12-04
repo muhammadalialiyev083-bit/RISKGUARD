@@ -84,6 +84,20 @@ def test_history_is_sent_only_from_selected_conversation(people):
 
 
 @pytest.mark.django_db
+def test_untrusted_page_context_is_not_sent_to_model(people):
+    client = APIClient()
+    client.force_authenticate(user=people[0])
+    with patch('apps.assistant.views.respond', return_value={
+        'answer': 'Qisqa javob', 'source_links': [], 'suggested_actions': [], 'route': 'model',
+    }) as resolver:
+        response = client.post(reverse('assistant-message'), {
+            'message': 'Tushuntiring', 'current_page': 'private-org=other\n' * 300,
+        }, format='json')
+    assert response.status_code == 200
+    assert resolver.call_args.args[2] == ''
+
+
+@pytest.mark.django_db
 def test_anonymous_invalid_and_csrf(people):
     owner = people[0]
     client = APIClient(enforce_csrf_checks=True)

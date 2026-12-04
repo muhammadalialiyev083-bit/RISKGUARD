@@ -13,6 +13,12 @@ from apps.authentication.permissions import IsTenantMember
 from .models import AssistantChatMessage, AssistantConversation
 from .services import respond
 
+ALLOWED_PAGES = {
+    'dashboard', 'reports', 'organizations', 'processes', 'assets', 'providers',
+    'bia', 'risks', 'engine', 'strategies', 'simulation', 'incidents', 'plans',
+    'tasks', 'audit', 'iso22301', 'settings',
+}
+
 
 class PrivateAssistantView(views.APIView):
     authentication_classes = [SessionAuthentication]
@@ -46,6 +52,7 @@ class AssistantMessageView(PrivateAssistantView):
         conversation_id = request.data.get('conversation_id')
         if not isinstance(message, str) or not isinstance(current_page, str):
             raise ValidationError({'detail': 'message va current_page matn bo‘lishi kerak.'})
+        current_page = current_page if current_page in ALLOWED_PAGES else ''
         if not isinstance(conversation_id, (str, type(None))) or conversation_id == '':
             raise ValidationError({'conversation_id': 'Suhbat identifikatori noto‘g‘ri.'})
         if conversation_id is not None:
