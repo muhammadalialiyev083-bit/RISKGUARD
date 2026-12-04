@@ -23,6 +23,7 @@ MAX_MESSAGE_LENGTH = 1200
 MAX_REQUESTS_PER_MINUTE = 12
 MAX_MODEL_REQUESTS_PER_DAY = 50
 MAX_MODEL_OUTPUT_TOKENS = 400
+MAX_HISTORY_CHARS = 900
 
 NAVIGATION = {
     "dashboard": {"label": "Boshqaruv paneli", "href": "/dashboard", "keywords": ("dashboard", "boshqaruv", "panel")},
@@ -172,6 +173,20 @@ def _response_text(data: object) -> str:
     return "\n".join(parts)
 
 
+def _recent_context(history: list[dict] | None) -> list[dict[str, str]]:
+    """Keep follow-up context useful without letting long chats spend the token budget."""
+    remaining = MAX_HISTORY_CHARS
+    result: list[dict[str, str]] = []
+    for row in reversed((history or [])[-4:]):
+        role, text = row.get('role'), row.get('text')
+        if role not in {'user', 'assistant'} or not isinstance(text, str) or remaining <= 0:
+            continue
+        content = text[:min(300, remaining)]
+        result.append({'role': role, 'content': content})
+        remaining -= len(content)
+    return list(reversed(result))
+
+
 def model_answer(message: str, page: str, history: list[dict] | None = None) -> dict | None:
     config = _model_config()
     if not config:
@@ -184,8 +199,7 @@ def model_answer(message: str, page: str, history: list[dict] | None = None) -> 
                     "SQL yoki maxfiy ma’lumot so‘ramang. Javob tili foydalanuvchi tiliga mos bo‘lsin. "
                     "Javob 150 so‘zdan va uchta punktdan oshmasin; oxirgi gapni to‘liq tugating.")
     user_input = f"Sahifa: {page or 'noma’lum'}\nSavol: {message}"
-    recent = [{"role": row['role'], "content": row['text'][:500]}
-              for row in (history or [])[-4:] if row['role'] in {'user', 'assistant'}]
+    recent = _recent_context(history)
     if endpoint.endswith("/chat/completions"):
         payload = {
             "model": model,

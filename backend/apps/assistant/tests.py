@@ -6,6 +6,7 @@ from django.test import SimpleTestCase
 from apps.assistant.services import (
     MAX_MODEL_REQUESTS_PER_DAY,
     MAX_MODEL_OUTPUT_TOKENS,
+    MAX_HISTORY_CHARS,
     _model_config,
     _response_text,
     faq_answer,
@@ -107,6 +108,17 @@ class AssistantModelTests(SimpleTestCase):
         self.assertEqual(call.kwargs["json"]["reasoning_effort"], "none")
         self.assertNotIn("test-openrouter-key", str(call.kwargs["json"]))
         self.assertEqual(call.kwargs["timeout"], 15)
+
+    @patch.dict(os.environ, {"OPENROUTER_API_KEY": "test-openrouter-key"}, clear=True)
+    @patch("apps.assistant.services.requests.post")
+    def test_history_context_has_a_fixed_small_budget(self, post):
+        response = Mock()
+        response.json.return_value = {"choices": [{"message": {"content": "Qisqa javob"}}]}
+        post.return_value = response
+        model_answer("Davom eting", "bia", [{"role": "user", "text": "x" * 800}] * 4)
+        history = post.call_args.kwargs["json"]["messages"][1:-1]
+        self.assertLessEqual(sum(len(item["content"]) for item in history), MAX_HISTORY_CHARS)
+        self.assertLessEqual(len(history), 4)
 
     @patch.dict(os.environ, {}, clear=True)
     def test_model_is_disabled_without_a_server_side_key(self):
