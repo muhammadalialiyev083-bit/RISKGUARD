@@ -1,5 +1,9 @@
 import type { User } from "../types";
 
+export type AssistantLink = { label: string; href: string };
+export type AssistantConversation = { id: string; title: string; updated_at: string };
+export type AssistantChatMessage = { id?: number; role: "assistant" | "user"; text: string; links?: AssistantLink[] };
+
 const API_BASE = "/api/v1";
 let csrfToken: string | null = null;
 let csrfRequest: Promise<string> | null = null;
@@ -253,11 +257,17 @@ export const api = {
     return result;
   },
   getMe: () => request<User>("/auth/me"),
-  assistantMessage: (message: string, current_page = "") =>
-    request<{ answer: string; source_links: { label: string; href: string }[]; suggested_actions: { label: string; href: string }[]; route: string }>("/assistant/message", {
+  assistantMessage: (message: string, current_page = "", conversation_id: string | null = null) =>
+    request<{ answer: string; source_links: AssistantLink[]; suggested_actions: AssistantLink[]; route: string; conversation_id: string | null }>("/assistant/message", {
       method: "POST",
-      body: JSON.stringify({ message, current_page }),
+      body: JSON.stringify({ message, current_page, conversation_id }),
     }),
+  assistantConversations: (offset = 0) =>
+    request<{ results: AssistantConversation[]; next_offset: number | null }>(`/assistant/conversations?offset=${offset}`),
+  assistantConversation: (id: string) =>
+    request<{ id: string; title: string; messages: AssistantChatMessage[] }>(`/assistant/conversations/${encodeURIComponent(id)}`),
+  deleteAssistantConversation: (id: string) =>
+    request<void>(`/assistant/conversations/${encodeURIComponent(id)}`, { method: "DELETE" }),
 
   // Dashboard
   getDashboard: () =>

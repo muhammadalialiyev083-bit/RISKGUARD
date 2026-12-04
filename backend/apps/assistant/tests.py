@@ -11,6 +11,7 @@ from apps.assistant.services import (
     faq_answer,
     model_answer,
     navigation_answer,
+    respond,
 )
 
 
@@ -27,6 +28,13 @@ class AssistantRoutingTests(SimpleTestCase):
 
     def test_unmatched_faq_is_not_routed(self):
         self.assertIsNone(faq_answer("Tasodifiy savol"))
+
+    def test_rto_explanation_precedes_navigation_without_model(self):
+        request = Mock(user=Mock(organization_id=1))
+        with patch('apps.assistant.services.enforce_minute_limit', return_value=None), patch('apps.assistant.services.model_answer') as model:
+            result = respond(request, 'RTO nima?')
+        self.assertEqual(result['route'], 'faq')
+        model.assert_not_called()
 
     def test_free_model_daily_limit_matches_openrouter_allowance(self):
         self.assertEqual(MAX_MODEL_REQUESTS_PER_DAY, 50)
