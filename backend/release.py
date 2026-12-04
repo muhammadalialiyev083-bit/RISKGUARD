@@ -20,6 +20,7 @@ ALLOWED = ADOPTION_MIGRATIONS | {
     ('authentication', '0003_authratelimit_user_preferences_googleidentity'),
     ('operations', '0001_initial'),
     ('operations', '0002_continuity_workflow'),
+    ('assistant', '0001_initial'),
 }
 # Retain only observed history whose source was lost. Never replay or delete it.
 RETAINED_ONLY_HISTORY = RETAINED_HISTORY
@@ -29,6 +30,7 @@ NEW_MODELS = {
     ('operations', 'incidentevent'), ('operations', 'simulationrun'),
     ('operations', 'improvementtask'),
     ('operations', 'continuitymap'),
+    ('assistant', 'assistantconversation'), ('assistant', 'assistantchatmessage'),
 }
 NEW_TABLES = {f'{app}_{model}' for app, model in NEW_MODELS} | {
     'operations_provider_assets', 'operations_provider_services',

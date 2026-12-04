@@ -6,11 +6,13 @@ from django.test import SimpleTestCase
 from apps.assistant.services import (
     MAX_MODEL_REQUESTS_PER_DAY,
     MAX_MODEL_OUTPUT_TOKENS,
+    MAX_HISTORY_CHARS,
     _model_config,
     _response_text,
     faq_answer,
     model_answer,
     navigation_answer,
+    respond,
 )
 
 
@@ -27,6 +29,13 @@ class AssistantRoutingTests(SimpleTestCase):
 
     def test_unmatched_faq_is_not_routed(self):
         self.assertIsNone(faq_answer("Tasodifiy savol"))
+
+    def test_rto_explanation_precedes_navigation_without_model(self):
+        request = Mock(user=Mock(organization_id=1))
+        with patch('apps.assistant.services.enforce_minute_limit', return_value=None), patch('apps.assistant.services.model_answer') as model:
+            result = respond(request, 'RTO nima?')
+        self.assertEqual(result['route'], 'faq')
+        model.assert_not_called()
 
     def test_free_model_daily_limit_matches_openrouter_allowance(self):
         self.assertEqual(MAX_MODEL_REQUESTS_PER_DAY, 50)
@@ -99,6 +108,17 @@ class AssistantModelTests(SimpleTestCase):
         self.assertEqual(call.kwargs["json"]["reasoning_effort"], "none")
         self.assertNotIn("test-openrouter-key", str(call.kwargs["json"]))
         self.assertEqual(call.kwargs["timeout"], 15)
+
+    @patch.dict(os.environ, {"OPENROUTER_API_KEY": "test-openrouter-key"}, clear=True)
+    @patch("apps.assistant.services.requests.post")
+    def test_history_context_has_a_fixed_small_budget(self, post):
+        response = Mock()
+        response.json.return_value = {"choices": [{"message": {"content": "Qisqa javob"}}]}
+        post.return_value = response
+        model_answer("Davom eting", "bia", [{"role": "user", "text": "x" * 800}] * 4)
+        history = post.call_args.kwargs["json"]["messages"][1:-1]
+        self.assertLessEqual(sum(len(item["content"]) for item in history), MAX_HISTORY_CHARS)
+        self.assertLessEqual(len(history), 4)
 
     @patch.dict(os.environ, {}, clear=True)
     def test_model_is_disabled_without_a_server_side_key(self):

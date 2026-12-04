@@ -12,7 +12,7 @@ ALLOWED_HOSTS = ['*']
 # Local Vite origins retained in the shared login-fix diff.
 CSRF_TRUSTED_ORIGINS = [
     origin.strip()
-    for origin in os.environ.get('CSRF_TRUSTED_ORIGINS', 'https://uzhi.netlify.app,https://safeguardity.netlify.app,https://adolat-99us.onrender.com').split(',')
+    for origin in os.environ.get('CSRF_TRUSTED_ORIGINS', 'https://uzhi-nine.vercel.app,https://uzhi.netlify.app,https://safeguardity.netlify.app,https://adolat-99us.onrender.com').split(',')
     if origin.strip()
 ]
 if DEBUG:
@@ -130,7 +130,7 @@ REST_FRAMEWORK = {
 CORS_ALLOW_ALL_ORIGINS = DEBUG
 CORS_ALLOWED_ORIGINS = [
     origin.strip()
-    for origin in os.environ.get('CORS_ALLOWED_ORIGINS', 'https://uzhi.netlify.app,https://safeguardity.netlify.app').split(',')
+    for origin in os.environ.get('CORS_ALLOWED_ORIGINS', 'https://uzhi-nine.vercel.app,https://uzhi.netlify.app,https://safeguardity.netlify.app').split(',')
     if origin.strip()
 ]
 CORS_ALLOW_CREDENTIALS = True

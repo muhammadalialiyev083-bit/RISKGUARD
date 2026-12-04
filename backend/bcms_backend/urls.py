@@ -15,7 +15,7 @@ from apps.reports.views import OrganizationDashboardReportView
 from apps.reports.evidence import ISOEvidenceView
 
 from apps.operations.views import ProviderViewSet, IncidentViewSet, ImprovementTaskViewSet, SimulationRunViewSet
-from apps.assistant.views import AssistantMessageView
+from apps.assistant.views import AssistantMessageView, AssistantConversationsView, AssistantConversationView
 
 router = DefaultRouter()
 router.register(r'providers', ProviderViewSet, basename='provider')
@@ -58,6 +58,8 @@ urlpatterns = [
 
     # UzHi Assistant: authenticated, tenant-scoped read-only guidance.
     path('api/v1/assistant/message', AssistantMessageView.as_view(), name='assistant-message'),
+    path('api/v1/assistant/conversations', AssistantConversationsView.as_view(), name='assistant-conversations'),
+    path('api/v1/assistant/conversations/<uuid:conversation_id>', AssistantConversationView.as_view(), name='assistant-conversation'),
 
     # Hisoblash yadrosi tahlil endpointlari (FR-07, FR-08)
     path('api/v1/analyses/priority', PriorityAnalysisView.as_view(), name='analysis-priority'),

@@ -23,6 +23,7 @@ MAX_MESSAGE_LENGTH = 1200
 MAX_REQUESTS_PER_MINUTE = 12
 MAX_MODEL_REQUESTS_PER_DAY = 50
 MAX_MODEL_OUTPUT_TOKENS = 400
+MAX_HISTORY_CHARS = 900
 
 NAVIGATION = {
     "dashboard": {"label": "Boshqaruv paneli", "href": "/dashboard", "keywords": ("dashboard", "boshqaruv", "panel")},
@@ -36,7 +37,7 @@ NAVIGATION = {
 
 
 def _normalized(value: str) -> str:
-    return re.sub(r"\\s+", " ", value.lower()).strip()
+    return re.sub(r"\s+", " ", value.lower()).strip()
 
 
 def _counter_key(request, period: str) -> str:
@@ -172,7 +173,21 @@ def _response_text(data: object) -> str:
     return "\n".join(parts)
 
 
-def model_answer(message: str, page: str) -> dict | None:
+def _recent_context(history: list[dict] | None) -> list[dict[str, str]]:
+    """Keep follow-up context useful without letting long chats spend the token budget."""
+    remaining = MAX_HISTORY_CHARS
+    result: list[dict[str, str]] = []
+    for row in reversed((history or [])[-4:]):
+        role, text = row.get('role'), row.get('text')
+        if role not in {'user', 'assistant'} or not isinstance(text, str) or remaining <= 0:
+            continue
+        content = text[:min(300, remaining)]
+        result.append({'role': role, 'content': content})
+        remaining -= len(content)
+    return list(reversed(result))
+
+
+def model_answer(message: str, page: str, history: list[dict] | None = None) -> dict | None:
     config = _model_config()
     if not config:
         return None
@@ -183,12 +198,14 @@ def model_answer(message: str, page: str) -> dict | None:
                     "aniq javob bering. Fakt bo‘lmasa ayting. Hech qachon amallarni tasdiqlamang, "
                     "SQL yoki maxfiy ma’lumot so‘ramang. Javob tili foydalanuvchi tiliga mos bo‘lsin. "
                     "Javob 150 so‘zdan va uchta punktdan oshmasin; oxirgi gapni to‘liq tugating.")
-    user_input = f"Sahifa: {page or 'noma’lum'}\\nSavol: {message}"
+    user_input = f"Sahifa: {page or 'noma’lum'}\nSavol: {message}"
+    recent = _recent_context(history)
     if endpoint.endswith("/chat/completions"):
         payload = {
             "model": model,
             "messages": [
                 {"role": "system", "content": instructions},
+                *recent,
                 {"role": "user", "content": user_input},
             ],
             "max_tokens": MAX_MODEL_OUTPUT_TOKENS,
@@ -198,7 +215,7 @@ def model_answer(message: str, page: str) -> dict | None:
         payload = {
             "model": model,
             "instructions": instructions,
-            "input": user_input,
+            "input": recent + [{"role": "user", "content": user_input}],
             "max_output_tokens": MAX_MODEL_OUTPUT_TOKENS,
         }
     try:
@@ -238,7 +255,7 @@ def model_answer(message: str, page: str) -> dict | None:
         return None
 
 
-def respond(request, message: str, current_page: str = "") -> dict:
+def respond(request, message: str, current_page: str = "", history: list[dict] | None = None) -> dict:
     message = (message or "").strip()
     if not message:
         return {"answer": "Savolingizni yozing.", "source_links": [], "suggested_actions": [], "route": "validation"}
@@ -247,17 +264,30 @@ def respond(request, message: str, current_page: str = "") -> dict:
     limit_error = enforce_minute_limit(request)
     if limit_error:
         return {"answer": limit_error, "source_links": [], "suggested_actions": [], "route": "limit"}
-    for resolver in (navigation_answer, faq_answer):
-        result = resolver(message)
+    normalized = _normalized(message)
+    navigate = any(word in normalized for word in ('qayerda', 'bo‘lim', "bo'lim", 'ochish', 'ochib', 'topaman'))
+    if navigate:
+        result = navigation_answer(message)
         if result:
             return result
-    result = tenant_summary(request.user, message)
+    result = faq_answer(message)
+    if result:
+        return result
+    summarize = any(word in normalized for word in (
+        'tashkilotim', 'bizning', 'bizda', 'menda', 'nechta', 'qancha', 'soni',
+        'risklarim', 'jarayonlarim', 'rejalarim',
+    ))
+    if summarize:
+        result = tenant_summary(request.user, message)
+        if result:
+            return result
+    result = navigation_answer(message)
     if result:
         return result
     limit_error = enforce_model_daily_limit(request)
     if limit_error:
         return {"answer": limit_error, "source_links": [], "suggested_actions": [], "route": "limit"}
-    result = model_answer(message, current_page)
+    result = model_answer(message, current_page, history)
     if result:
         return result
     return {"answer": "Bu savol uchun ishonchli tayyor javob topilmadi. BIA, risklar, rejalashtirish yoki kerakli bo‘lim nomi haqida aniqroq yozing.", "source_links": [], "suggested_actions": [{"label": "Boshqaruv paneli", "href": "/dashboard"}], "route": "fallback"}
