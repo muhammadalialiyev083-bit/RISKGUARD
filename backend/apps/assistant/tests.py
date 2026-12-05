@@ -40,6 +40,9 @@ class AssistantRoutingTests(SimpleTestCase):
     def test_free_model_daily_limit_matches_openrouter_allowance(self):
         self.assertEqual(MAX_MODEL_REQUESTS_PER_DAY, 50)
 
+    def test_model_output_budget_stays_compact(self):
+        self.assertEqual(MAX_MODEL_OUTPUT_TOKENS, 250)
+
 
 class AssistantModelTests(SimpleTestCase):
     @patch.dict(
