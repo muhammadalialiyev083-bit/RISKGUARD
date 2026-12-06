@@ -20,6 +20,11 @@ ALLOWED_PAGES = {
 }
 
 
+def conversation_title(message):
+    """Keep personal-history labels compact even when a question has line breaks."""
+    return ' '.join(message.split())[:100] or 'Yangi suhbat'
+
+
 class PrivateAssistantView(views.APIView):
     authentication_classes = [SessionAuthentication]
     permission_classes = [IsTenantMember]
@@ -78,7 +83,7 @@ class AssistantMessageView(PrivateAssistantView):
             else:
                 conversation = AssistantConversation.objects.create(
                     organization_id=request.user.organization_id, owner=request.user,
-                    title=message.strip()[:100],
+                    title=conversation_title(message),
                 )
             AssistantChatMessage.objects.bulk_create([
                 AssistantChatMessage(conversation=conversation, role='user', text=message.strip()),

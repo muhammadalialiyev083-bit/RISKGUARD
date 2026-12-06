@@ -84,6 +84,18 @@ def test_history_is_sent_only_from_selected_conversation(people):
 
 
 @pytest.mark.django_db
+def test_conversation_title_is_a_compact_single_line(people):
+    client = APIClient()
+    client.force_authenticate(user=people[0])
+    response = client.post(reverse('assistant-message'), {
+        'message': '  BIA bo\'yicha\n\n keyingi qadam   nima?  ',
+    }, format='json')
+    assert response.status_code == 200
+    conversation = AssistantConversation.objects.get(pk=response.data['conversation_id'])
+    assert conversation.title == "BIA bo'yicha keyingi qadam nima?"
+
+
+@pytest.mark.django_db
 def test_untrusted_page_context_is_not_sent_to_model(people):
     client = APIClient()
     client.force_authenticate(user=people[0])
